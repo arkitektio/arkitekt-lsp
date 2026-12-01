@@ -194,3 +194,12 @@ def test_a_local_server_loads_nothing_it_would_connect_with() -> None:
     )
 
     assert result.stdout.strip() == "[]"
+
+
+def test_a_mesh_mode_is_what_connect_is_given() -> None:
+    from arkitekt_lsp.connected import mesh_argument
+
+    discover = object()
+    assert mesh_argument("auto", discover) is discover
+    assert mesh_argument("on", discover) is True
+    assert mesh_argument("off", discover) is False

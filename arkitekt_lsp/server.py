@@ -47,6 +47,7 @@ from pygls.workspace import TextDocument
 from arkitekt_lsp.apps import DECLARES_APP, find_apps, names_file, project_root
 from arkitekt_lsp.connected import (
     DEFAULT_URL,
+    MESH_MODES,
     ActionsUnavailable,
     Availability,
     Connection,
@@ -162,6 +163,10 @@ class Settings:
     actions: bool = False
     """Also log in as the app that may start tasks and read mikro, for the client's action panel."""
     server_url: str = DEFAULT_URL
+    mesh: str = "auto"
+    """How the connection reaches services that are only on the deployment's mesh (``MESH_MODES``)."""
+    mesh_from_flags: bool = False
+    """``--mesh`` was given: the editor's ``arkitekt.server.mesh`` does not move it."""
     server_from_flags: bool = False
     """``--connect`` or ``--server`` was given: what the editor configures does not move it."""
     client_picks_dependencies: bool = False
@@ -207,6 +212,12 @@ class Settings:
                 self.server_url = server["url"].strip() or DEFAULT_URL
         if isinstance(server, dict) and isinstance(server.get("actions"), bool):
             self.actions = server["actions"]
+        if (
+            isinstance(server, dict)
+            and server.get("mesh") in MESH_MODES
+            and not self.mesh_from_flags
+        ):
+            self.mesh = server["mesh"]
 
 
 @dataclass(frozen=True)
@@ -613,6 +624,7 @@ class ArkitektLanguageServer(LanguageServer):
             current is not None
             and current.url == wanted
             and current.actions == self.settings.actions
+            and current.mesh == self.settings.mesh
         ):
             return
         if current is not None:
@@ -631,6 +643,7 @@ class ArkitektLanguageServer(LanguageServer):
             self.show_login,
             __version__,
             self.settings.actions,
+            self.settings.mesh,
         )
         self.connection = connection
         await connection.start()
@@ -1469,7 +1482,18 @@ def main() -> None:
         help=f"The coordination server to connect to; implies --connect (default: {DEFAULT_URL}). "
         "Either flag overrides what the editor configures.",
     )
+    parser.add_argument(
+        "--mesh",
+        choices=MESH_MODES,
+        default=None,
+        help="How the connection reaches services only on the deployment's mesh: auto (the default: "
+        "the mesh when the deployment has one), on (always run a mesh node) or off. Overrides what "
+        "the editor configures.",
+    )
     args = parser.parse_args()
+    if args.mesh:
+        server.settings.mesh = args.mesh
+        server.settings.mesh_from_flags = True
     server.settings.connect = args.connect or bool(args.server)
     server.settings.server_from_flags = server.settings.connect
     if args.server:

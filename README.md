@@ -25,9 +25,12 @@ All of this is local: the server talks to nothing, except to pull a published ca
 ```bash
 arkitekt-lsp --connect                     # or the setting arkitekt.server.connect
 arkitekt-lsp --server https://my.hub       # or arkitekt.server.url; the default is https://go.arkitekt.live
+arkitekt-lsp --connect --mesh on           # or arkitekt.server.mesh: auto (default), on or off
 ```
 
-A flag overrides what the editor configures.
+A flag overrides what the editor configures. `auto` reaches a deployment's services over its mesh
+when it has one (as any arkitekt app does: `$ARKITEKT_MESH`, else the mesh it offers); `on` always
+runs a mesh node in the server; `off` uses only addresses reachable without it.
 
 With the flag, the server also logs in, as an app of its own, with a token that can only read
 (`rekuest_read`). It registers no agent. For each dependency protocol your app declares it asks who

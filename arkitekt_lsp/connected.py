@@ -22,7 +22,7 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from arkitekt_spec.actions import ActionDemandInput, StateDemandInput
 
@@ -34,6 +34,24 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 DEFAULT_URL = "https://go.arkitekt.live"
+MESH_MODES = ("auto", "on", "off")
+"""How a connection reaches services only on the deployment's mesh."""
+
+
+_Discover = TypeVar("_Discover")
+
+
+def mesh_argument(mode: str, discover: _Discover) -> bool | _Discover:
+    """What ``connect`` is given as ``mesh`` for a mesh mode: ``discover`` (arkitekt's own:
+    ``$ARKITEKT_MESH``, else the mesh when the deployment has one) for ``auto``, a node in this
+    process for ``on``, none for ``off``."""
+    if mode == "on":
+        return True
+    if mode == "off":
+        return False
+    return discover
+
+
 """The coordination server asked when none is named."""
 LOGIN_TIMEOUT = 300.0
 QUERY_TIMEOUT = 10.0
@@ -344,9 +362,12 @@ class Connection:
         login: Login,
         version: str = "0.0.0",
         actions: bool = False,
+        mesh: str = "auto",
     ) -> None:
         self.url = url
         self.actions = actions
+        self.mesh = mesh
+        """``auto``: the mesh when the deployment has one; ``on``: always a node; ``off``: never."""
         """Log in as the app that may also call actions and read mikro."""
         self.status = status
         self.login = login
@@ -370,7 +391,7 @@ class Connection:
         self.status("connecting")
         try:
             # Only here: a server that is not asked to connect never loads any of this.
-            from arkitekt import connect
+            from arkitekt import DISCOVER, connect
 
             from arkitekt_lsp.rekuest_read import RekuestRead
 
@@ -379,7 +400,7 @@ class Connection:
                 url=self.url,
                 headless=True,
                 device_code_hook=self._show_login,
-                mesh=False,
+                mesh=mesh_argument(self.mesh, DISCOVER),
             )
             self.pending = asyncio.ensure_future(
                 asyncio.wait_for(runtime.__aenter__(), LOGIN_TIMEOUT)
@@ -565,6 +586,7 @@ def declared_protocols(report: Mapping[str, Any]) -> Sequence[Mapping[str, Any]]
 
 __all__ = [
     "DEFAULT_URL",
+    "MESH_MODES",
     "ActionsUnavailable",
     "AgentInfo",
     "Availability",
@@ -582,4 +604,5 @@ __all__ = [
     "problem",
     "read_only_problem",
     "slot_filters",
+    "mesh_argument",
 ]

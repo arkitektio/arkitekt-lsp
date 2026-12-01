@@ -190,6 +190,18 @@ def test_the_editor_configures_the_server_otherwise() -> None:
     assert (settings.connect, settings.server_url) == (True, DEFAULT_URL)
 
 
+def test_the_editor_configures_the_mesh_unless_a_flag_did() -> None:
+    settings = Settings()
+    settings.update({"server": {"mesh": "on"}})
+    assert settings.mesh == "on"
+    settings.update({"server": {"mesh": "sideways"}})
+    assert settings.mesh == "on"
+
+    flagged = Settings(mesh="off", mesh_from_flags=True)
+    flagged.update({"server": {"mesh": "on"}})
+    assert flagged.mesh == "off"
+
+
 def test_hovering_the_protocol_lists_the_agents(served: Served) -> None:
     ls, uri, _ = served
     ls.connection = FakeConnection(TWO)
@@ -226,6 +238,7 @@ class FakeLogin:
     """A connection whose login goes as the test says, and that says what was done to it."""
 
     actions = False
+    mesh = "auto"
     made: list["FakeLogin"] = []
 
     def __init__(
@@ -235,8 +248,10 @@ class FakeLogin:
         login: Login,
         version: str = "0",
         actions: bool = False,
+        mesh: str = "auto",
     ) -> None:
         self.url, self.connected, self.pending, self.stopped = url, False, None, False
+        self.mesh = mesh
         FakeLogin.made.append(self)
 
     async def start(self) -> None: ...
