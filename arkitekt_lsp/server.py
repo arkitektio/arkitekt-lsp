@@ -73,6 +73,8 @@ from arkitekt_lsp.declare import (
     state_missing,
     write_dependency,
 )
+from arkitekt_lsp.gate import CODE as GATE_CODE
+from arkitekt_lsp.gate import Finding, fingerprint, gate
 from arkitekt_lsp.live import (
     forget_unavailable,
     is_address,
@@ -162,6 +164,8 @@ class Settings:
     timeout: float = 120.0
     warn_on_fstrings: bool = True
     """Warn at a blok written as an f-string: generated once, when the app starts."""
+    gate: bool = True
+    """Import no app whose top level does more than declare (:mod:`.gate`), until trusted."""
     target: str | None = None
     catalogs: tuple[str, ...] = ()
     """The published catalogs the apps here are written for, by address: each check pulls them
@@ -192,6 +196,7 @@ class Settings:
                 "checkOnSave": check.get("onSave"),
                 "timeout": check.get("timeout"),
                 "warnOnFStrings": check.get("warnOnFStrings"),
+                "gate": check.get("gate"),
             }
         if isinstance(options.get("checkOnSave"), bool):
             self.check_on_save = options["checkOnSave"]
@@ -199,6 +204,8 @@ class Settings:
             self.timeout = float(options["timeout"])
         if isinstance(options.get("warnOnFStrings"), bool):
             self.warn_on_fstrings = options["warnOnFStrings"]
+        if isinstance(options.get("gate"), bool):
+            self.gate = options["gate"]
         if "target" in options:
             self.target = options["target"] or None
         if isinstance(options.get("catalogs"), list):
@@ -260,6 +267,8 @@ class CheckState:
     """Per action hash the report lists, what the server knows by it (None: nothing): the panel's lens."""
     process: asyncio.subprocess.Process | None = None
     generation: int = 0
+    gated: list[Finding] = field(default_factory=list[Finding])
+    """What its import would run that nobody trusted: the app was not imported for it."""
 
 
 def bsx_file_of(found: dict[str, Any], report: dict[str, Any]) -> str | None:
@@ -299,6 +308,8 @@ class ArkitektLanguageServer(LanguageServer):
         )
         self.settings = Settings()
         self.checks: dict[CheckKey, CheckState] = {}
+        self.trusted: dict[str, set[str]] = {}
+        """Per file (real path), the gate findings trusted to run, by :func:`.gate.fingerprint`."""
         self.published: dict[str, str] = {}
         """The documents told something, by unquoted URI: told again (if only that it is clean) on
         every refresh."""
@@ -378,7 +389,53 @@ class ArkitektLanguageServer(LanguageServer):
             if state.generation == generation:
                 await self._check(key, state, generation)
 
+    def untrusted(self, key: CheckKey) -> list[Finding]:
+        """What importing ``key``'s app would run, less each file whose findings were trusted as they read."""
+        if not self.settings.gate:
+            return []
+        sources = {
+            os.path.realpath(path): document.source
+            for document in self.workspace.text_documents.values()
+            if (path := to_fs_path(document.uri)) is not None
+        }
+        by_file: dict[str, list[Finding]] = {}
+        for finding in gate(key.root, key.target, sources):
+            by_file.setdefault(finding.file, []).append(finding)
+        return [
+            finding
+            for file, findings in by_file.items()
+            if fingerprint(findings) not in self.trusted.get(file, set())
+            for finding in findings
+        ]
+
+    def trust(self, path: str) -> list[CheckKey]:
+        """Trust what the gate found in ``path`` as it reads now; the apps it held back."""
+        held = [
+            key
+            for key, state in self.checks.items()
+            if any(f.file == path for f in state.gated)
+        ]
+        for key in held:
+            findings = [f for f in self.checks[key].gated if f.file == path]
+            self.trusted.setdefault(path, set()).add(fingerprint(findings))
+        return held
+
     async def _check(self, key: CheckKey, state: CheckState, generation: int) -> None:
+        gated = self.untrusted(key)
+        if gated or state.gated:
+            state.gated = gated
+            if gated:
+                state.report = None
+            self.refresh_all()
+        if gated:
+            files = {os.path.basename(f.file) for f in gated}
+            self.status(
+                "failed",
+                key,
+                message=f"Not checked: importing the app would run top-level code in {', '.join(sorted(files))}. "
+                "Move it into a function, or use the quick fix to check anyway.",
+            )
+            return
         self.status("checking", key)
         with tempfile.TemporaryDirectory(prefix="arkitekt-lsp-") as directory:
             out = Path(directory) / "report.json"
@@ -1018,6 +1075,31 @@ class ArkitektLanguageServer(LanguageServer):
             )
         return related
 
+    def gate_diagnostic(
+        self, document: TextDocument, text: str, finding: Finding
+    ) -> types.Diagnostic:
+        lines = text.splitlines(keepends=True)
+
+        def offset(line: int, column: int) -> int:
+            if not 1 <= line <= len(lines):
+                return len(text)
+            # ast counts columns in UTF-8 bytes
+            chars = len(lines[line - 1].encode()[:column].decode(errors="ignore"))
+            return sum(len(text_line) for text_line in lines[: line - 1]) + chars
+
+        start = offset(finding.line, finding.column)
+        end = max(offset(finding.end_line, finding.end_column), start + 1)
+        return self.diagnostic(
+            document,
+            (start, end),
+            "warning",
+            GATE_CODE,
+            finding.message,
+            'Move it into a function, @app.startup, or under `if __name__ == "__main__":`, '
+            "or use the quick fix to check anyway.",
+            CHECK_SOURCE,
+        )
+
     def refresh(self, uri: str) -> None:
         """Publish what the checks found in ``uri``, and what its edited bloks say, as it reads now."""
         fs_path = to_fs_path(uri)
@@ -1035,6 +1117,11 @@ class ArkitektLanguageServer(LanguageServer):
             told: set[tuple[str | None, Span]] = set()
             checked: set[str] = set()
             for state in self.checks.values():
+                for finding in state.gated:
+                    if finding.file == path:
+                        diagnostics.append(
+                            self.gate_diagnostic(document, text, finding)
+                        )
                 if state.report is None:
                     continue
                 bloks = {
@@ -1153,6 +1240,10 @@ class ArkitektLanguageServer(LanguageServer):
             }
         )
         for state in self.checks.values():
+            for finding in state.gated:
+                uri = from_fs_path(finding.file)
+                if uri is not None:
+                    uris.setdefault(unquote(uri), uri)
             report = state.report or {}
             for found in report.get("diagnostics", []):
                 for file in (found.get("file"), bsx_file_of(found, report)):
@@ -1337,6 +1428,44 @@ def code_lens(
                 )
             )
     return lenses
+
+
+TRUST = "arkitekt.lsp.trustTopLevel"
+
+
+@server.feature(
+    types.TEXT_DOCUMENT_CODE_ACTION,
+    types.CodeActionOptions(code_action_kinds=[types.CodeActionKind.QuickFix]),
+)
+def code_action(
+    ls: ArkitektLanguageServer, params: types.CodeActionParams
+) -> list[types.CodeAction]:
+    """Check anyway, above what the gate held back."""
+    held = [d for d in params.context.diagnostics if d.code == GATE_CODE]
+    if not held:
+        return []
+    return [
+        types.CodeAction(
+            title="Check anyway: let the check run this file's top-level code",
+            kind=types.CodeActionKind.QuickFix,
+            diagnostics=held,
+            command=types.Command(
+                title="Check anyway",
+                command=TRUST,
+                arguments=[params.text_document.uri],
+            ),
+        )
+    ]
+
+
+@server.command(TRUST)
+async def trust_top_level(ls: ArkitektLanguageServer, uri: str) -> None:
+    """Trust what the gate found in ``uri`` as it reads now, and check the apps it held back."""
+    fs_path = to_fs_path(uri)
+    if fs_path is None:
+        return
+    for key in ls.trust(os.path.realpath(fs_path)):  # noqa: ASYNC240 - one local path
+        await ls.run_check(key)
 
 
 @server.feature(types.TEXT_DOCUMENT_HOVER)
