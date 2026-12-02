@@ -797,6 +797,46 @@ class ArkitektLanguageServer(LanguageServer):
                 )
         return lenses
 
+    def orkestrator_lenses(self, path: str, document: Any) -> list[types.CodeLens]:  # noqa: ANN401 - pygls' document
+        """ "Open in Orkestrator" above each action, and above each blok read from a ``.bsx`` file.
+
+        A blok written in the file has its lens on its literal, from the client.
+        """
+        lenses: list[types.CodeLens] = []
+
+        def lens(line: object, uri: str, at_line: int, interface: str | None) -> None:
+            if not isinstance(line, int) or line < 1 or line > len(document.lines):
+                return
+            at = types.Position(line=line - 1, character=0)
+            lenses.append(
+                types.CodeLens(
+                    range=types.Range(start=at, end=at),
+                    command=types.Command(
+                        title="$(link-external) Open in Orkestrator",
+                        command="arkitekt.openInOrkestrator",
+                        arguments=[uri, at_line, interface],
+                    ),
+                )
+            )
+
+        here = from_fs_path(path) or ""
+        for state in self.checks.values():
+            report = state.last_good or {}
+            for blok in report.get("bloks") or ():
+                file, bsx = blok.get("file"), blok.get("bsx_file")
+                if (
+                    isinstance(file, str)
+                    and isinstance(bsx, str)
+                    and os.path.realpath(file) == path
+                ):
+                    lens(blok.get("call_line"), from_fs_path(bsx) or "", 0, None)
+            for action in report.get("actions") or ():
+                file = action.get("file")
+                if isinstance(file, str) and os.path.realpath(file) == path:
+                    line = action.get("line")
+                    lens(line, here, (line or 1) - 1, str(action.get("interface")))
+        return lenses
+
     def follow_task(self, connection: Connection, task: str) -> None:
         """Tell the client what ``task`` reports, until it ends or the connection goes away."""
 
@@ -1180,13 +1220,16 @@ def did_close(
 def code_lens(
     ls: ArkitektLanguageServer, params: types.CodeLensParams
 ) -> list[types.CodeLens]:
-    """Above each protocol, how many agents would satisfy it. Nothing unless connected."""
+    """Above each protocol, how many agents would satisfy it (connected only), and the Orkestrator links."""
     uri = params.text_document.uri
     fs_path = to_fs_path(uri)
-    if ls.connection is None or fs_path is None or is_bsx(fs_path):
+    if fs_path is None or is_bsx(fs_path):
         return []
     document = ls.workspace.get_text_document(uri)
-    lenses: list[types.CodeLens] = []
+    # Found on click, so shown connected or not: the click offers to connect.
+    lenses = ls.orkestrator_lenses(os.path.realpath(fs_path), document)
+    if ls.connection is None:
+        return lenses
     for span, _, answer in ls.about_protocols(
         os.path.realpath(fs_path), document.source
     ):
@@ -1497,10 +1540,28 @@ async def cancel(ls: ArkitektLanguageServer, params: Any) -> dict[str, Any]:  # 
 
 @server.feature(LIVE)
 async def live_blok(ls: ArkitektLanguageServer, params: Any) -> dict[str, Any]:  # noqa: ANN401 - a custom request
-    found = ls.blok_at(params.textDocument.uri, params.line)
-    if found is None:
-        return {"error": "No check has named this blok yet: save the file."}
-    key, _, report = found
+    interface = getattr(params, "interface", None)
+    if interface:
+        report = next(
+            (
+                state.last_good
+                for state in ls.checks.values()
+                if state.last_good
+                and any(
+                    a.get("interface") == interface
+                    for a in state.last_good.get("actions") or ()
+                )
+            ),
+            None,
+        )
+        if report is None:
+            return {"error": "No check has named this action yet: save the file."}
+        key = f"{interface}:"
+    else:
+        found = ls.blok_at(params.textDocument.uri, params.line)
+        if found is None:
+            return {"error": "No check has named this blok yet: save the file."}
+        key, _, report = found
     identifier = (report.get("app") or {}).get("identifier")
     if not isinstance(identifier, str):
         return {"error": "The check did not name the app this blok belongs to."}
