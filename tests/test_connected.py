@@ -14,6 +14,7 @@ from arkitekt_lsp.connected import (
     filters_for,
     hover_markdown,
     lens_title,
+    live_target,
     problem,
     slot_filters,
 )
@@ -223,3 +224,29 @@ def test_forgetting_deletes_only_the_servers_own_sessions(monkeypatch) -> None: 
 
     assert forget_sessions() == 2
     assert deleted == ["a", "b"]
+
+
+def test_a_blok_opens_as_the_running_agents_panel_and_an_action_blok_as_its_implementation() -> (
+    None
+):
+    class Running:
+        async def aagents(self, filters: object, limit: int) -> list[dict[str, object]]:
+            assert filters == {"appIdentifier": "lab", "connected": True}
+            return [_agent("7")]
+
+        async def apanels(self, agent: str) -> list[dict[str, object]]:
+            return [{"id": "40", "name": "other"}, {"id": "41", "name": "panel"}]
+
+        async def aimplementation(self, agent: str, interface: str) -> str | None:
+            return "9" if interface == "crop" else None
+
+    report = {"actions": [{"interface": "crop"}]}
+    connection, _ = _connection(Running())
+
+    assert asyncio.run(connection.live("lab", live_target("panel", report))) == [
+        {"agent": "7", "path": "rekuest/agents/7/panels/41"}
+    ]
+    assert asyncio.run(connection.live("lab", live_target("crop:scene", report))) == [
+        {"agent": "7", "path": "rekuest/implementations/9"}
+    ]
+    assert asyncio.run(connection.live("lab", live_target("gone", report))) == []

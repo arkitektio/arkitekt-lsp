@@ -28,6 +28,25 @@ query LspAgents($filters: AgentFilter, $pagination: OffsetPaginationInput) {
 }
 """
 
+_PANELS = """
+query LspPanels($agent: ID!) {
+  materializedBloks(filters: {declaredBy: $agent}, pagination: {limit: 500}) {
+    id
+    name
+  }
+}
+"""
+
+_IMPLEMENTATION = """
+query LspImplementation($agent: ID!, $interface: String!) {
+  agent(id: $agent) {
+    implementation(interface: $interface) {
+      id
+    }
+  }
+}
+"""
+
 
 _PORT = """
     key
@@ -112,6 +131,19 @@ class RekuestRead(Composition):
             _AGENTS, {"filters": dict(filters), "pagination": {"limit": limit}}
         )
         return list(result.data["agents"])
+
+    async def apanels(self, agent: str) -> list[dict[str, Any]]:
+        """The bloks ``agent`` declared, each its slot: ``name`` is the blok's key."""
+        result = await self.rath.aquery(_PANELS, {"agent": agent})
+        return list(result.data["materializedBloks"])
+
+    async def aimplementation(self, agent: str, interface: str) -> str | None:
+        """The id of ``agent``'s implementation of ``interface``, if it has one."""
+        result = await self.rath.aquery(
+            _IMPLEMENTATION, {"agent": agent, "interface": interface}
+        )
+        implementation = result.data["agent"]["implementation"]
+        return str(implementation["id"]) if implementation else None
 
     async def aoffers(self, limit: int) -> list[dict[str, Any]]:
         """The agents, each with the actions and states it offers."""

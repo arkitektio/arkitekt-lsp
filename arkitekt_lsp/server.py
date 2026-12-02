@@ -59,6 +59,7 @@ from arkitekt_lsp.connected import (
     forget_sessions,
     hover_markdown,
     lens_title,
+    live_target,
     problem,
 )
 from arkitekt_lsp.declare import (
@@ -130,6 +131,8 @@ CANCEL = "arkitekt/cancel"
 """Asked by the client's panel: cancel a task."""
 TASK = "arkitekt/task"
 """Told to the client: a task's new events, and whether it has ended."""
+LIVE = "arkitekt/live"
+"""Request: where the Orkestrator shows the blok at a line, on the app's running agents."""
 REGIONS = "bsx/regions"
 CHECK = "arkitekt/check"
 
@@ -1049,6 +1052,29 @@ class ArkitektLanguageServer(LanguageServer):
 
     # -- regions
 
+    def blok_at(
+        self, uri: str, line: int
+    ) -> tuple[str, dict[str, Any], dict[str, Any]] | None:
+        """The checked blok whose literal holds ``line`` (else the nearest), its record and report."""
+        fs_path = to_fs_path(uri)
+        if fs_path is None:
+            return None
+        path = os.path.realpath(fs_path)
+        document = self.workspace.get_text_document(uri)
+        literals = literals_of(path, document.source)
+        if not literals:
+            return None
+
+        def distance(literal: BlokLiteral) -> int:
+            start = document.client_position_at_offset(literal.start).line
+            end = document.client_position_at_offset(literal.end).line
+            return (
+                0 if start <= line <= end else min(abs(start - line), abs(end - line))
+            )
+
+        index = min(range(len(literals)), key=lambda i: distance(literals[i]))
+        return self.known_blok(path, literals, index)
+
     def regions(self, uri: str) -> list[dict[str, object]]:
         """The blok literals of ``uri``, in client positions: where a client may treat text as BSX.
 
@@ -1467,6 +1493,26 @@ async def cancel(ls: ArkitektLanguageServer, params: Any) -> dict[str, Any]:  # 
     except Exception as error:  # noqa: BLE001 - the page says what went wrong
         return _answer_of(error)
     return {"cancelled": True}
+
+
+@server.feature(LIVE)
+async def live_blok(ls: ArkitektLanguageServer, params: Any) -> dict[str, Any]:  # noqa: ANN401 - a custom request
+    found = ls.blok_at(params.textDocument.uri, params.line)
+    if found is None:
+        return {"error": "No check has named this blok yet: save the file."}
+    key, _, report = found
+    identifier = (report.get("app") or {}).get("identifier")
+    if not isinstance(identifier, str):
+        return {"error": "The check did not name the app this blok belongs to."}
+    connection = ls.connection
+    if connection is None or not connection.connected:
+        return {"error": "Not connected to a server.", "connect": True}
+    target = live_target(key, report)
+    try:
+        targets = await connection.live(identifier, target)
+    except Exception as error:  # noqa: BLE001 - the editor says what went wrong
+        return _answer_of(error)
+    return {"blok": key, "kind": target.kind, "app": identifier, "targets": targets}
 
 
 @server.feature(REGIONS)

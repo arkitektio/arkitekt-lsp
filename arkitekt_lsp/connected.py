@@ -516,6 +516,14 @@ class Connection:
             wait = POLL_FROM if new else min(wait * 1.5, POLL_TO)
             await asyncio.sleep(wait)
 
+    async def live(self, identifier: str, target: "LiveTarget") -> list[dict[str, str]]:
+        """Where the Orkestrator shows ``target`` on each running agent of app ``identifier``."""
+        if self.client is None:
+            raise ActionsUnavailable("Connect to the server first.")
+        return await asyncio.wait_for(
+            live_paths(self.client, identifier, target), QUERY_TIMEOUT
+        )
+
     async def offers(self) -> dict[str, dict[str, Any]] | None:
         """Per agent id, what it offers, as a picker and a dependency read it; None without an answer."""
         client = self.client
@@ -597,6 +605,51 @@ def forget_sessions() -> int:
     )
 
 
+@dataclass(frozen=True)
+class LiveTarget:
+    """What the Orkestrator shows of one blok of a running app."""
+
+    kind: str
+    """``panel``: one of the app's own bloks, by key; ``implementation``: an action's blok."""
+    name: str
+    """The blok's key, or the action's interface."""
+
+
+def live_target(key: str, report: Mapping[str, Any]) -> LiveTarget:
+    """What blok ``key`` of ``report`` is shown as: an action's blok is named ``<interface>:...``."""
+    for action in report.get("actions") or ():
+        interface = action.get("interface")
+        if isinstance(interface, str) and key.startswith(f"{interface}:"):
+            return LiveTarget("implementation", interface)
+    return LiveTarget("panel", key)
+
+
+async def live_paths(
+    client: "RekuestRead", identifier: str, target: LiveTarget
+) -> list[dict[str, str]]:
+    """Per connected agent of the app, the Orkestrator path that shows ``target``."""
+    agents = await client.aagents(
+        {"appIdentifier": identifier, "connected": True}, AGENT_LIMIT
+    )
+    found: list[dict[str, str]] = []
+    for agent in agents:
+        id_ = str(agent["id"])
+        if target.kind == "implementation":
+            implementation = await client.aimplementation(id_, target.name)
+            path = (
+                f"rekuest/implementations/{implementation}" if implementation else None
+            )
+        else:
+            slot = next(
+                (p for p in await client.apanels(id_) if p.get("name") == target.name),
+                None,
+            )
+            path = f"rekuest/agents/{id_}/panels/{slot['id']}" if slot else None
+        if path is not None:
+            found.append({"agent": str(agent.get("name") or id_), "path": path})
+    return found
+
+
 def declared_protocols(report: Mapping[str, Any]) -> Sequence[Mapping[str, Any]]:
     """The report's dependency protocols; a version 1 report has none."""
     return report.get("protocols") or ()
@@ -609,6 +662,7 @@ __all__ = [
     "AgentInfo",
     "Availability",
     "Connection",
+    "LiveTarget",
     "action_lens_title",
     "assign_input",
     "class_span",
@@ -619,6 +673,8 @@ __all__ = [
     "forget_sessions",
     "hover_markdown",
     "lens_title",
+    "live_paths",
+    "live_target",
     "offer_of",
     "problem",
     "read_only_problem",
