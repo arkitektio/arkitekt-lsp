@@ -96,3 +96,9 @@ def test_only_an_f_string_blok_with_a_field_counts_as_generated() -> None:
     )
 
     assert [source[start:end] for start, end in generated_bloks(source)] == ['f"""']
+
+
+def test_text_without_a_final_newline_is_read_to_its_end() -> None:
+    source = 'x = f"<Blok>{a}</Blok>"'
+
+    assert [source[start:end] for start, end in generated_bloks(source)] == ['f"']

@@ -281,7 +281,9 @@ def generated_bloks(source: str) -> list[tuple[int, int]]:
         statement = previous is None or previous in _STATEMENT_START
         if token.type not in _INSIGNIFICANT:
             previous = token.type
-        at = starts[token.start[0] - 1] + token.start[1]
+        # Only strings are placed: text without a final newline ends a line past its last.
+        placed = token.type in (tokenize.STRING, _FSTRING_START)
+        at = starts[token.start[0] - 1] + token.start[1] if placed else 0
         if token.type == tokenize.STRING:
             prefix = _PREFIX.match(token.string)
             letters = prefix.group().lower() if prefix else ""
