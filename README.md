@@ -32,6 +32,10 @@ A flag overrides what the editor configures. `auto` reaches a deployment's servi
 when it has one (as any arkitekt app does: `$ARKITEKT_MESH`, else the mesh it offers); `on` always
 runs a mesh node in the server; `off` uses only addresses reachable without it.
 
+A saved session that has gone stale is replaced with `arkitekt/rekuest/reauth` (connect with a fresh
+login), and `arkitekt/rekuest/forget` logs out and deletes every session the server saved, for any
+version and server.
+
 With the flag, the server also logs in, as an app of its own, with a token that can only read
 (`rekuest_read`). It registers no agent. For each dependency protocol your app declares it asks who
 would satisfy it, nothing registered, so a protocol you just wrote is asked about on save:

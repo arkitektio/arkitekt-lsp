@@ -203,3 +203,23 @@ def test_a_mesh_mode_is_what_connect_is_given() -> None:
     assert mesh_argument("auto", discover) is discover
     assert mesh_argument("on", discover) is True
     assert mesh_argument("off", discover) is False
+
+
+def test_forgetting_deletes_only_the_servers_own_sessions(monkeypatch) -> None:  # noqa: ANN001
+    from types import SimpleNamespace
+
+    import arkitekt.app.sessions as sessions
+
+    from arkitekt_lsp.connected import forget_sessions
+
+    saved = [
+        SimpleNamespace(name="live.arkitekt.lsp-3.0.0", path="a"),
+        SimpleNamespace(name="live.arkitekt.lsp.actions-3.5.0", path="b"),
+        SimpleNamespace(name="ais-organelles-app-0.4.0", path="c"),
+    ]
+    deleted: list[str] = []
+    monkeypatch.setattr(sessions, "list_sessions", lambda: saved)
+    monkeypatch.setattr(sessions, "forget", lambda path: deleted.append(path) or True)
+
+    assert forget_sessions() == 2
+    assert deleted == ["a", "b"]

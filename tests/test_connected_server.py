@@ -249,9 +249,10 @@ class FakeLogin:
         version: str = "0",
         actions: bool = False,
         mesh: str = "auto",
+        reauth: bool = False,
     ) -> None:
         self.url, self.connected, self.pending, self.stopped = url, False, None, False
-        self.mesh = mesh
+        self.mesh, self.reauth = mesh, reauth
         FakeLogin.made.append(self)
 
     async def start(self) -> None: ...
@@ -508,3 +509,19 @@ def test_a_bsx_file_the_app_reads_gets_its_findings_and_scope(
     assert diagnostic.range.start == types.Position(line=1, character=2)
     assert ls.regions(uri)[0]["scope"] == scope
     assert ls.check_key(uri) == next(iter(ls.checks))
+
+
+def test_a_reauth_connects_anew_even_where_a_connection_stands(
+    served: Served, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ls, _, _ = served
+    FakeLogin.made = []
+    monkeypatch.setattr("arkitekt_lsp.server.Connection", FakeLogin)
+    monkeypatch.setattr(ls.protocol, "notify", lambda *_: None)
+    ls.settings.connect = True
+    asyncio.run(ls.connect_as_configured())
+
+    asyncio.run(ls.reauthenticate())
+
+    assert [made.reauth for made in FakeLogin.made] == [False, True]
+    assert FakeLogin.made[0].stopped

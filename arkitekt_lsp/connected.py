@@ -363,8 +363,11 @@ class Connection:
         version: str = "0.0.0",
         actions: bool = False,
         mesh: str = "auto",
+        reauth: bool = False,
     ) -> None:
         self.url = url
+        self.reauth = reauth
+        """Log in afresh, whatever session is saved."""
         self.actions = actions
         self.mesh = mesh
         """``auto``: the mesh when the deployment has one; ``on``: always a node; ``off``: never."""
@@ -401,6 +404,7 @@ class Connection:
                 headless=True,
                 device_code_hook=self._show_login,
                 mesh=mesh_argument(self.mesh, DISCOVER),
+                reauth=self.reauth,
             )
             self.pending = asyncio.ensure_future(
                 asyncio.wait_for(runtime.__aenter__(), LOGIN_TIMEOUT)
@@ -579,6 +583,20 @@ def forget_login(url: str, version: str = "0.0.0", actions: bool = False) -> boo
     return logout(app_for(version, actions), url=url)
 
 
+def forget_sessions() -> int:
+    """Delete every session this server's apps saved on this machine, any version, any server;
+    how many. Blocks: a thread's work."""
+    from arkitekt.app.sessions import forget, list_sessions
+
+    from arkitekt_lsp.rekuest_read import IDENTIFIER
+
+    return sum(
+        forget(session.path)
+        for session in list_sessions()
+        if session.name.startswith((f"{IDENTIFIER}-", f"{IDENTIFIER}.actions-"))
+    )
+
+
 def declared_protocols(report: Mapping[str, Any]) -> Sequence[Mapping[str, Any]]:
     """The report's dependency protocols; a version 1 report has none."""
     return report.get("protocols") or ()
@@ -598,6 +616,7 @@ __all__ = [
     "dependency_key_at",
     "filters_for",
     "forget_login",
+    "forget_sessions",
     "hover_markdown",
     "lens_title",
     "offer_of",

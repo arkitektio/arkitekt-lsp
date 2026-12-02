@@ -56,6 +56,7 @@ from arkitekt_lsp.connected import (
     declared_protocols,
     dependency_key_at,
     forget_login,
+    forget_sessions,
     hover_markdown,
     lens_title,
     problem,
@@ -103,6 +104,10 @@ REKUEST_LOGIN = "arkitekt/rekuest/login"
 """Taken from the client: log in now, at ``url`` if it names one."""
 REKUEST_LOGOUT = "arkitekt/rekuest/logout"
 """Asked by the client: leave, revoke the login and forget it."""
+REKUEST_REAUTH = "arkitekt/rekuest/reauth"
+"""Taken from the client: drop the saved login and connect with a fresh one, at ``url`` if it names one."""
+REKUEST_FORGET = "arkitekt/rekuest/forget"
+"""Asked by the client: leave, revoke the login and delete every saved session of the server's apps."""
 REKUEST_OFFERS = "arkitekt/rekuest/offers"
 """Asked by the client: the agents, and what each offers."""
 REKUEST_DECLARE = "arkitekt/rekuest/declare"
@@ -616,12 +621,14 @@ class ArkitektLanguageServer(LanguageServer):
 
         asyncio.ensure_future(offer())
 
-    async def connect_as_configured(self) -> None:
-        """Make the connection what the settings say: none, or one to their server."""
+    async def connect_as_configured(self, reauth: bool = False) -> None:
+        """Make the connection what the settings say: none, or one to their server. ``reauth``
+        connects anew with a fresh login, whatever is saved."""
         wanted = self.settings.server_url if self.settings.connect else None
         current = self.connection
         if (
-            current is not None
+            not reauth
+            and current is not None
             and current.url == wanted
             and current.actions == self.settings.actions
             and current.mesh == self.settings.mesh
@@ -644,6 +651,7 @@ class ArkitektLanguageServer(LanguageServer):
             __version__,
             self.settings.actions,
             self.settings.mesh,
+            reauth,
         )
         self.connection = connection
         await connection.start()
@@ -677,6 +685,20 @@ class ArkitektLanguageServer(LanguageServer):
             self.connection = None
             await current.stop()
         await self.connect_as_configured()
+
+    async def reauthenticate(self, url: str | None = None) -> None:
+        """Connect with a fresh login: what is saved (a session gone stale, from another
+        organization) is replaced, not tried."""
+        self.settings.connect = True
+        if url:
+            self.settings.server_url = url.strip() or DEFAULT_URL
+        await self.connect_as_configured(reauth=True)
+
+    async def forget_sessions(self) -> int:
+        """Log out, then delete every session the server's apps saved, any version, any server:
+        how many files went."""
+        await self.log_out()
+        return await asyncio.to_thread(forget_sessions)
 
     async def log_out(self) -> bool:
         """Leave, then revoke and forget the login; whether there was one. In that order: a run still
@@ -1366,6 +1388,16 @@ async def rekuest_login(ls: ArkitektLanguageServer, params: Any) -> None:  # noq
 @server.feature(REKUEST_LOGOUT)
 async def rekuest_logout(ls: ArkitektLanguageServer, params: Any) -> dict[str, bool]:  # noqa: ANN401 - a custom request
     return {"forgotten": await ls.log_out()}
+
+
+@server.feature(REKUEST_REAUTH)
+async def rekuest_reauth(ls: ArkitektLanguageServer, params: Any) -> None:  # noqa: ANN401 - a custom notification
+    await ls.reauthenticate(getattr(params, "url", None))
+
+
+@server.feature(REKUEST_FORGET)
+async def rekuest_forget(ls: ArkitektLanguageServer, params: Any) -> dict[str, int]:  # noqa: ANN401 - a custom request
+    return {"deleted": await ls.forget_sessions()}
 
 
 # Arguments and variables travel as JSON text: pygls turns a custom request's params into objects by
