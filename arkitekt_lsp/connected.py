@@ -613,6 +613,8 @@ class LiveTarget:
     """``panel``: one of the app's own bloks, by key; ``implementation``: an action's blok."""
     name: str
     """The blok's key, or the action's interface."""
+    assign: bool = False
+    """An action's assign blok: drawn where a run of it is started."""
 
 
 def live_target(key: str, report: Mapping[str, Any]) -> LiveTarget:
@@ -620,7 +622,8 @@ def live_target(key: str, report: Mapping[str, Any]) -> LiveTarget:
     for action in report.get("actions") or ():
         interface = action.get("interface")
         if isinstance(interface, str) and key.startswith(f"{interface}:"):
-            return LiveTarget("implementation", interface)
+            assign = key.startswith(f"{interface}:assign:")
+            return LiveTarget("implementation", interface, assign)
     return LiveTarget("panel", key)
 
 
@@ -636,8 +639,11 @@ async def live_paths(
         id_ = str(agent["id"])
         if target.kind == "implementation":
             implementation = await client.aimplementation(id_, target.name)
+            suffix = "/assign" if target.assign else ""
             path = (
-                f"rekuest/implementations/{implementation}" if implementation else None
+                f"rekuest/implementations/{implementation}{suffix}"
+                if implementation
+                else None
             )
         else:
             slot = next(

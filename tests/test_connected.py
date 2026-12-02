@@ -249,4 +249,7 @@ def test_a_blok_opens_as_the_running_agents_panel_and_an_action_blok_as_its_impl
     assert asyncio.run(connection.live("lab", live_target("crop:scene", report))) == [
         {"agent": "7", "path": "rekuest/implementations/9"}
     ]
+    assert asyncio.run(
+        connection.live("lab", live_target("crop:assign:panel", report))
+    ) == [{"agent": "7", "path": "rekuest/implementations/9/assign"}]
     assert asyncio.run(connection.live("lab", live_target("gone", report))) == []
