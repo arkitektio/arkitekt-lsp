@@ -941,6 +941,83 @@ class ArkitektLanguageServer(LanguageServer):
             message=f"{message}\n{hint}" if hint else message,
         )
 
+    def bsx_summaries(
+        self, document: TextDocument, path: str, text: str, report: dict[str, Any]
+    ) -> list[types.Diagnostic]:
+        """On each ``app.blok(..., Path(...))`` call of the file at ``path``: what the check found in
+        that ``.bsx`` file, each finding linked where it is."""
+        summaries: list[types.Diagnostic] = []
+        lines = text.splitlines(keepends=True)
+        for blok in report.get("bloks", []):
+            bsx, file, line = (
+                blok.get("bsx_file"),
+                blok.get("file"),
+                blok.get("call_line"),
+            )
+            if not (
+                isinstance(bsx, str) and isinstance(file, str) and isinstance(line, int)
+            ):
+                continue
+            if os.path.realpath(file) != path or not 1 <= line <= len(lines):
+                continue
+            bsx_path = os.path.realpath(bsx)
+            found = [
+                f
+                for f in report.get("diagnostics", [])
+                if bsx_file_of(f, report) == bsx_path
+            ]
+            if not found:
+                continue
+            levels = [f.get("level", "warning") for f in found]
+            counts = ", ".join(
+                f"{n} {level}{'' if n == 1 else 's'}"
+                for level in ("error", "warning", "info")
+                if (n := levels.count(level))
+            )
+            worst = next((lvl for lvl in ("error", "warning") if lvl in levels), "info")
+            start = sum(len(text_line) for text_line in lines[: line - 1])
+            span = (start, start + len(lines[line - 1].rstrip("\r\n")))
+            diagnostic = self.diagnostic(
+                document,
+                span,
+                worst,
+                "blok.bsx_file",
+                f"{os.path.basename(bsx_path)}: {counts or 'findings'}",
+                "Each one is listed below, and shown in the file.",
+                CHECK_SOURCE,
+            )
+            diagnostic.related_information = self.related_in(bsx_path, found)
+            summaries.append(diagnostic)
+        return summaries
+
+    def related_in(
+        self, bsx_path: str, found: list[dict[str, Any]]
+    ) -> list[types.DiagnosticRelatedInformation]:
+        """Each finding, where it is in the ``.bsx`` file (its start when it cannot be placed)."""
+        uri = from_fs_path(bsx_path) or bsx_path
+        document = self.workspace.get_text_document(uri)
+        try:
+            literals = literals_of(bsx_path, document.source)
+        except OSError:
+            literals = []
+        related: list[types.DiagnosticRelatedInformation] = []
+        for f in found:
+            span = place_in_literal(literals[0], f) if literals else None
+            start, end = span or (0, 0)
+            related.append(
+                types.DiagnosticRelatedInformation(
+                    location=types.Location(
+                        uri=uri,
+                        range=types.Range(
+                            start=document.client_position_at_offset(start),
+                            end=document.client_position_at_offset(end),
+                        ),
+                    ),
+                    message=str(f.get("message", "")),
+                )
+            )
+        return related
+
     def refresh(self, uri: str) -> None:
         """Publish what the checks found in ``uri``, and what its edited bloks say, as it reads now."""
         fs_path = to_fs_path(uri)
@@ -999,6 +1076,10 @@ class ArkitektLanguageServer(LanguageServer):
                             found.get("hint"),
                             CHECK_SOURCE,
                         )
+                    )
+                if not is_bsx(path):
+                    diagnostics.extend(
+                        self.bsx_summaries(document, path, text, state.report)
                     )
             if self.is_open(uri):
                 if self.settings.warn_on_fstrings and not is_bsx(path):
