@@ -16,6 +16,7 @@ time, read as data and kept for the next time). One that cannot be had leaves wh
 unchecked: the base catalog still is.
 """
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -36,10 +37,13 @@ from arkitekt_spec.blok.catalogs.fetch import (
 )
 from arkitekt_spec.blok.vocabulary import BlokError, load_vocabulary
 from arkitekt_spec.declare.blok.validate import BlokScope, check_blok_tree, place
+from pydantic import ValidationError
 
 from arkitekt_lsp.placement import Span, place_in_literal
 from arkitekt_lsp.regions import BlokLiteral
 from arkitekt_lsp.scopes import to_blok_scope
+
+logger = logging.getLogger(__name__)
 
 UNSCOPED = frozenset({"query"})
 """The families a check's scope still cannot judge: a query's value is typed by its service's
@@ -144,6 +148,21 @@ def published_catalogs(identifier: str, *, refresh: bool = False) -> list[str]:
     return texts
 
 
+def _scope(scope: Mapping[str, Any] | None) -> BlokScope:
+    """The scope a check said, or none when this process cannot read it: the check may run
+    another arkitekt-spec than the server does."""
+    if scope is None:
+        return BlokScope()
+    try:
+        return to_blok_scope(scope)
+    except ValidationError as error:
+        logger.warning(
+            "A blok's scope is not one this arkitekt-spec reads, it is checked without: %s",
+            error.errors()[0]["msg"],
+        )
+        return BlokScope()
+
+
 def live_findings(
     literal: BlokLiteral, scope: Mapping[str, Any] | None = None
 ) -> list[LiveFinding]:
@@ -175,7 +194,7 @@ def live_findings(
             )
         ]
     # Every finding, errors too. Mounted nowhere, the checker leaves what a mount provides alone.
-    checked = to_blok_scope(scope) if scope is not None else BlokScope()
+    checked = _scope(scope)
     told = _judged_by_scope
     findings = [
         place(finding, spans) for finding in check_blok_tree(tree, checked, view)

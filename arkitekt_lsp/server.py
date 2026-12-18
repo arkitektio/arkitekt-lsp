@@ -1188,9 +1188,15 @@ class ArkitektLanguageServer(LanguageServer):
                     known = self.scope_of(path, literals, index)
                     if known is None and is_bsx(path):
                         continue  # no app reads it: the editor checks it on its own
-                    for finding in live_findings(
-                        literal, known[1] if known is not None else None
-                    ):
+                    try:
+                        live = live_findings(
+                            literal, known[1] if known is not None else None
+                        )
+                    except Exception:
+                        # What the check found is published whatever the live layer does.
+                        logger.exception("The live check of a blok in %s failed", path)
+                        continue
+                    for finding in live:
                         if (finding.code, finding.span) in told:
                             continue
                         diagnostics.append(

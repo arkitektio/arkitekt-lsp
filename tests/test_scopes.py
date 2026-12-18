@@ -103,3 +103,12 @@ def test_with_its_scope_an_edited_blok_is_told_what_it_reads_wrong() -> None:
         f.code.startswith("args") or "missing" in f.message
         for f in live_findings(literal, SCOPE)
     )
+
+
+def test_a_scope_of_another_spec_is_left_out_rather_than_raised() -> None:
+    (literal,) = blok_literals(
+        'x = \'<Blok kind="action" context="panel"><Text>{args.missing}</Text></Blok>\'\n'
+    )
+    newer = {**SCOPE, "dependencies": [{"key": "lab", "from_a_newer_spec": 1}]}
+
+    assert live_findings(literal, newer) == []
