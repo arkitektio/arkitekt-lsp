@@ -38,41 +38,6 @@ fragment Ports on Action {
   returns {
     ...ReturnPort
   }
-  portGroups {
-    ...PortGroup
-  }
-}
-
-fragment PortGroup on PortGroup {
-  key
-  title
-  description
-  effects {
-    ...PortEffect
-  }
-  ports
-}
-
-fragment PortEffect on Effect {
-  ...CustomEffect
-  ...MessageEffect
-  ...HideEffect
-}
-
-fragment HideEffect on HideEffect {
-  ...BaseEffect
-  __typename
-  fade
-}
-
-fragment BaseEffect on Effect {
-  __typename
-  kind
-  dependencies
-  source
-  call {
-    ...PortCall
-  }
 }
 
 fragment PortCall on UtilCall {
@@ -128,28 +93,12 @@ fragment PortCallInner on UtilCall {
   }
 }
 
-fragment MessageEffect on MessageEffect {
-  ...BaseEffect
-  __typename
-  kind
-  message
-}
-
-fragment CustomEffect on CustomEffect {
-  ...BaseEffect
-  __typename
-  kind
-}
-
 fragment ReturnPort on ReturnPort {
   __typename
   key
   label
   nullable
   description
-  effects {
-    ...PortEffect
-  }
   widget {
     ...ReturnWidget
   }
@@ -193,9 +142,6 @@ fragment ReturnChildPort on ReturnPort {
   }
   widget {
     ...ReturnWidget
-  }
-  effects {
-    ...PortEffect
   }
   choices {
     value
@@ -313,9 +259,6 @@ fragment ReturnChildPortNested on ReturnPort {
   widget {
     ...ReturnWidget
   }
-  effects {
-    ...PortEffect
-  }
   description
   nullable
 }
@@ -362,9 +305,6 @@ fragment ArgPort on ArgPort {
   label
   nullable
   description
-  effects {
-    ...PortEffect
-  }
   widget {
     ...AssignWidget
   }
@@ -422,9 +362,6 @@ fragment ArgChildPort on ArgPort {
   }
   widget {
     ...AssignWidget
-  }
-  effects {
-    ...PortEffect
   }
   validators {
     ...Validator
@@ -575,9 +512,6 @@ fragment ArgChildPortNested on ArgPort {
   }
   widget {
     ...AssignWidget
-  }
-  effects {
-    ...PortEffect
   }
   validators {
     ...Validator
