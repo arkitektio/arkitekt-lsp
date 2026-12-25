@@ -221,7 +221,7 @@ wheels = [
 
 [[package]]
 name = "arkitekt"
-version = "19.1.0"
+version = "19.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -240,9 +240,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "watchfiles" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3e/47/bfb7c64a2f065b090d8cfe76e33e0b1e8c9283575919391fdd012f44bd0c/arkitekt-19.1.0.tar.gz", hash = "sha256:81e5eee1e19f553efc8bb4c9afa33ff41241022b050d132e954a4c0cc71590cd", size = 225706, upload-time = "2026-11-26T13:15:54.008Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c6/6e/c0eef319803e93917a76908ddd6293d644b05ecbbfd9a5657b818cfa58a5/arkitekt-19.10.0.tar.gz", hash = "sha256:eb28b3060b7747190872017e0e61b0fa92efbd8d7e0c0bf0b6b95a9f3ed5ddce", size = 232240, upload-time = "2026-12-25T13:59:19.698Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9b/be/0edbfc091b0e9db348f23ae3a11c2f60ff9f91d2629bfa8a21025e55c54c/arkitekt-19.1.0-py3-none-any.whl", hash = "sha256:8b26c24deba4c94127a4811c37e407f5cc34bffc4704c678e0f775ec6fc225a0", size = 277094, upload-time = "2026-11-26T13:15:52.495Z" },
+    { url = "https://files.pythonhosted.org/packages/23/d9/6c13a3ee924810ba0a76454d4dbb467f6046c0241e38d4440c0f3325f2c0/arkitekt-19.10.0-py3-none-any.whl", hash = "sha256:2abeb73864b7a7430885309633d4153b93fe2b5537a9d70ced98839a4e5d0988", size = 284591, upload-time = "2026-12-25T13:59:18.249Z" },
 ]
 
 [[package]]
@@ -302,7 +302,7 @@ wheels = [
 
 [[package]]
 name = "arkitekt-spec"
-version = "14.4.0"
+version = "14.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
@@ -312,9 +312,9 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/45/3d/3fc74d576614b8d98e0bbd87071a65db951cd3a7716a894b9207f7982216/arkitekt_spec-14.4.0.tar.gz", hash = "sha256:3f509da36c776008934b35bfda5b03362302bc6b8a00dc788ad2ea81b172ac8e", size = 411821, upload-time = "2026-12-01T21:32:30.292Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c2/be/a048768bd27d86edd614d0c1462cf408ed9bed897562adf196a1c1e5e6de/arkitekt_spec-14.13.0.tar.gz", hash = "sha256:411bae466dd8d95a1fbb9071dbc43043fe8147ae022f43375c679e77ba191d0b", size = 446820, upload-time = "2026-12-25T12:34:23.789Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1d/45/c4f2afc04303c9ba83ecc80cd1608d039eb8f0e07132af41eb2206ef3613/arkitekt_spec-14.4.0-py3-none-any.whl", hash = "sha256:e5ad59d408caad65538dff8f57dbb11396de9b21d7aeaee60a23a7403ee87da9", size = 471902, upload-time = "2026-12-01T21:32:29.054Z" },
+    { url = "https://files.pythonhosted.org/packages/96/69/d9557e003836338fee7457e904c28124a6531a64374595ed87d3b4b6617e/arkitekt_spec-14.13.0-py3-none-any.whl", hash = "sha256:f3a4cc8c938fef2c8aa24e566283873db4c6ef9760ca3a1845813fcf4215ddb0", size = 510272, upload-time = "2026-12-25T12:34:22.544Z" },
 ]
 
 [[package]]
@@ -736,7 +736,7 @@ wheels = [
 
 [[package]]
 name = "fakts"
-version = "6.8.2"
+version = "6.10.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -745,9 +745,9 @@ dependencies = [
     { name = "koil" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/eb/f6/05a6a8dac7067baba335fa3086e1ef6da49778a39dfbf3a8e1289eeab567/fakts-6.8.2.tar.gz", hash = "sha256:aef7be0bf8b08d31834b753ddea18d4362552e73dbb25269e4d76e68211410c8", size = 115829, upload-time = "2026-11-22T21:06:06.745Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/25/93/e8393c54d40ca9154eaa5e136a5431c742e3e6086d461b04df309b33bfe2/fakts-6.10.1.tar.gz", hash = "sha256:b6ac3d04dbddffa48866ecf8b2559691bbcbbac80bcf2596c47dc3d825b28b81", size = 119957, upload-time = "2026-12-18T15:51:38.804Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/68/39/3bb188f59e7fe815d95c4706a50ecc85add6ab80f9309ebc1adfa422cef4/fakts-6.8.2-py3-none-any.whl", hash = "sha256:3f9e0aad7ba3818c3fd235a9d587a016feaa8004a5748b8944ee983816f7fd0f", size = 122647, upload-time = "2026-11-22T21:06:05.732Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/a7/1ba68f0d7c8c6a647cd8a0a0c6904f3dc630edfffb91c6dac42e6bba5df3/fakts-6.10.1-py3-none-any.whl", hash = "sha256:cb5e7c04ee4f8c810e932c0adc5b28e4aa1b7d0af6f2bfc5dae2b5851d810305", size = 127844, upload-time = "2026-12-18T15:51:37.748Z" },
 ]
 
 [package.optional-dependencies]
